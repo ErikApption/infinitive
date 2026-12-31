@@ -228,6 +228,62 @@ This heuristic may be adjusted based on future learnings, or hopefully replaced 
 This version of 'action' is reported in the /api/airhandler endpoint, and via MQTT at /infinitive/action.  There are
 legacy 'Action' fields in the zone data reports which are calculated differently and will not reflect 'drying' mode.
 
+## Docker
+A multi-arch image (`amd64`, `arm64`, `arm/v7`) is built by GitHub Actions and published to the GitHub Container Registry:
+```
+ghcr.io/erikapption/infinitive
+```
+Available tags:
+  * `master`: latest commit on the default branch
+  * `<version>`: release tags such as `v1.2.3` (published as `1.2.3`)
+  * `sha-<commit>`: a specific commit
+
+The container runs `infinitive` as its entrypoint, so any of the command-line options described above can be passed as arguments.
+Pass your RS-485 adapter into the container with `--device`.  The working directory is `/data`, which is where `-rlog` and `-buscap`
+write their files; mount a volume there if you want to keep them.
+
+Example `docker run`:
+```
+$ docker run -d --name infinitive --restart unless-stopped \
+    --device /dev/ttyUSB0:/dev/ttyUSB0 \
+    -p 8080:8080 \
+    -e MQTTPASS=mqtt-password \
+    ghcr.io/erikapption/infinitive:master \
+    -httpport=8080 -serial=/dev/ttyUSB0 -mqtt=tcp://mqtt-username@mqtt-broker-host:1883
+```
+
+Example `docker-compose.yml`:
+```yaml
+services:
+  infinitive:
+    image: ghcr.io/erikapption/infinitive:master
+    container_name: infinitive
+    restart: unless-stopped
+    devices:
+      - /dev/ttyUSB0:/dev/ttyUSB0
+    ports:
+      - "8080:8080"
+    environment:
+      MQTTPASS: mqtt-password   # only needed if your broker requires a password
+    volumes:
+      - ./data:/data            # optional, for -rlog / -buscap output
+    command:
+      - -httpport=8080
+      - -serial=/dev/ttyUSB0
+      - -mqtt=tcp://mqtt-username@mqtt-broker-host:1883
+```
+Start it with `docker compose up -d` and follow the logs with `docker compose logs -f infinitive`.
+Leave out the `-mqtt` option and `MQTTPASS` if you are not using MQTT.
+
+USB serial device names such as `/dev/ttyUSB0` can change between reboots.  For a stable name, use the path under
+`/dev/serial/by-id/` on the host, e.g. `/dev/serial/by-id/usb-FTDI_..._if00-port0:/dev/ttyUSB0`.
+
+To build the image locally instead of pulling it, run this in the repository root:
+```
+$ docker build -t infinitive .
+```
+or replace `image:` with `build: .` in the compose file.
+
 ## Building from source
 
 (This section needs some updates and refinement)
